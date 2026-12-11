@@ -667,6 +667,8 @@ window.TQ = (function () {
 
   function meCatHtml(c, i) {
     const key = 'cat:' + c.id;
+    const defCat = DEFAULT_NAV.find((d) => d.id === c.id);
+    const hadTabs = !!(defCat && defCat.tabs.length);
     return '<section class="me-cat ' + (c.hidden ? 'is-off' : '') + '" data-cat="' + c.id + '">' +
       '<div class="me-row">' +
         '<span class="me-grip" draggable="true" data-me-grip="' + c.id + '" title="끌어서 순서 바꾸기" aria-hidden="true">⠿</span>' +
@@ -681,7 +683,7 @@ window.TQ = (function () {
       '</div>' +
       (mePendingDel === key ? meConfirmHtml(key, c.name) : '') +
       (c.tabs.length ? '<div class="me-subs">' + c.tabs.map((t, j) => meTabHtml(c, t, j)).join('') + '</div>' : '') +
-      (c.tabs.length ? '' : '<div class="me-empty-sub">하위 탭이 모두 삭제되었습니다. 초기화하면 되돌아옵니다.</div>') +
+      (c.tabs.length || !hadTabs ? '' : '<div class="me-empty-sub">하위 탭이 모두 삭제되었습니다. 초기화하면 되돌아옵니다.</div>') +
     '</section>';
   }
 

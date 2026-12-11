@@ -757,7 +757,7 @@ button:focus-visible,a:focus-visible,.input:focus-visible,.select:focus-visible{
 .me-sum-dot{color:var(--muted-2)}
 .me-reset-wrap{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .me-reset-q{font-size:.78rem;font-weight:700;color:var(--danger)}
-.me-body{flex:1;overflow:auto;padding:14px 18px 18px;display:flex;flex-direction:column;gap:9px;background:var(--bg)}
+.me-body{flex:1;min-height:0;overflow:auto;padding:14px 18px 18px;display:flex;flex-direction:column;gap:9px;background:var(--bg);overscroll-behavior:contain}
 .me-foot{display:flex;align-items:center;gap:10px;padding:12px 22px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#fff}
 .me-saved{font-size:.76rem;color:var(--muted-2);font-weight:600;flex:1}
 .me-foot .btn{flex:0 0 auto;min-width:132px}
