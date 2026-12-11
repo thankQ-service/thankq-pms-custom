@@ -97,8 +97,9 @@ window.TQ = (function () {
           tabs.push({ id: dt.id, name: str(t.name, dt.name), hidden: !!t.hidden });
         });
         def.tabs.forEach((dt) => {
+          if (tabs.some((x) => x.id === dt.id)) return;
           const kt = knownTabs && knownTabs[def.id];
-          const wasDeleted = kt && kt.indexOf(dt.id) > -1 && !tabs.some((x) => x.id === dt.id);
+          const wasDeleted = kt && kt.indexOf(dt.id) > -1;
           if (!wasDeleted) tabs.push({ id: dt.id, name: dt.name, hidden: false });
         });
         out.push({ id: def.id, name: str(c.name, def.name), icon: def.icon, hidden: !!c.hidden, tabs });
