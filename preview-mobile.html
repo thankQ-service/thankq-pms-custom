@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>모바일 미리보기 · 파트너센터 2026</title>
+<style>
+  html,body{margin:0;height:100%;background:#0F1729;font-family:Pretendard,-apple-system,sans-serif}
+  .wrap{display:flex;min-height:100%;align-items:center;justify-content:center;gap:28px;padding:24px;flex-wrap:wrap}
+  .phone{width:390px;height:844px;border-radius:44px;background:#1b2740;padding:12px;box-shadow:0 30px 80px -20px rgba(0,0,0,.6);position:relative}
+  .phone::before{content:"";position:absolute;top:6px;left:50%;transform:translateX(-50%);width:96px;height:7px;background:#0b1220;border-radius:999px;z-index:2;opacity:.6}
+  iframe{width:366px;height:820px;border:0;border-radius:34px;background:#F5F6F8}
+  .cap{color:#9FB0CC;font-size:12px;font-weight:700;text-align:center;margin-top:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <div class="phone"><iframe id="frame" src="./?v=21#/home" title="모바일 화면"></iframe></div>
+    <div class="cap">390 × 844 · 모바일 웹</div>
+  </div>
+</div>
+<script>
+  const to = new URLSearchParams(location.search).get('to') || 'home';
+  document.getElementById('frame').src = './?v=21#/' + to;
+</script>
+</body>
+</html>

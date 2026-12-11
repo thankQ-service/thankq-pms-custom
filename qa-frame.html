@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>화면 크기 검증 · 파트너센터 2026</title>
+<style>
+  html,body{margin:0;padding:0;background:#fff;overflow:hidden}
+  iframe{border:0;display:block;background:#F5F6F8}
+</style>
+</head>
+<body>
+<iframe id="frame" title="검증 화면"></iframe>
+<script>
+  // ?w=1440&h=900&to=home&y=0 — 지정한 크기의 뷰포트로 파트너센터를 그리고,
+  // y 값만큼 위로 밀어 스크롤한 구간을 그대로 보여줍니다.
+  const p = new URLSearchParams(location.search);
+  const w = parseInt(p.get('w') || '1440', 10);
+  const h = parseInt(p.get('h') || '900', 10);
+  const y = parseInt(p.get('y') || '0', 10);
+  const to = p.get('to') || 'home';
+  const f = document.getElementById('frame');
+  f.width = w;
+  f.height = h;
+  f.style.marginTop = (-y) + 'px';
+  f.src = './?v=21#/' + to;
+</script>
+</body>
+</html>

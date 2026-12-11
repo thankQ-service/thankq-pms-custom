@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko" data-font="normal" data-guide="off">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#FF6B00" />
+<title>땡큐캠핑 파트너센터 | 2026</title>
+<meta name="description" content="땡큐캠핑 파트너센터 2026 — 예약·정산·운영을 한 화면에서. 자라섬캠핑장 데모." />
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+<link rel="stylesheet" href="assets/css/app.css?v=21" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FF6B00'/%3E%3Cpath d='M12 44h40L32 16z' fill='%23fff'/%3E%3C/svg%3E" />
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="topbar">
+    <button class="icon-btn only-desktop" id="menuBtn" aria-label="사이드바 접기">☰</button>
+    <a class="brand" href="#/home">
+      <span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 26h24L16 6z" fill="currentColor"/><path d="M16 15l5 11H11z" fill="#fff" opacity=".9"/></svg></span>
+      <span class="brand-text">땡큐캠핑 <b>파트너센터</b></span>
+    </a>
+
+    <button class="camp-switch" id="campSwitch" title="업체 전환">
+      <span class="dot"></span>
+      <span class="camp-name">자라섬캠핑장</span>
+      <span class="camp-seq">#1</span>
+      <svg class="chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+
+    <div class="top-actions">
+      <button class="pill-btn search-btn" id="searchBtn" aria-label="통합 검색">
+        <svg viewBox="0 0 20 20" class="ico"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span class="label">검색</span><kbd>/</kbd>
+      </button>
+      <button class="pill-btn" id="guideBtn" aria-pressed="false">
+        <svg viewBox="0 0 20 20" class="ico"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7.9 8c.1-1.2 1-2 2.1-2 1.2 0 2.1.8 2.1 2 0 1.5-1.7 1.6-2.1 2.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="10" cy="14" r=".95" fill="currentColor"/></svg>
+        <span class="label">쉬운 가이드</span>
+      </button>
+      <button class="pill-btn font-btn" id="fontBtn" aria-pressed="false">
+        <span class="aa">가</span><span class="label">크게 보기</span>
+      </button>
+      <button class="avatar" id="userBtn" aria-label="내 정보">김</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <nav class="side-nav" id="sideNav" aria-label="주 메뉴"></nav>
+      <div class="side-foot">
+        <div class="qmoney-mini" id="qmoneyMini"></div>
+        <button class="side-link" data-route="#/guide">사용 가이드</button>
+        <button class="side-link" id="logoutBtn">로그아웃</button>
+      </div>
+    </aside>
+
+    <main class="main" id="main">
+      <div class="crumb" id="crumb"></div>
+      <div class="page-head" id="pageHead"></div>
+      <div class="guide-tip" id="guideTip" hidden></div>
+      <div id="view" class="view" aria-live="polite"></div>
+      <footer class="page-foot">
+        <span>땡큐캠핑 파트너센터 2026 · 데모 화면</span>
+        <span>데이터는 예시이며 실제 운영 DB와 연결되지 않습니다</span>
+      </footer>
+    </main>
+  </div>
+
+  <nav class="bottomnav" id="bottomnav" aria-label="하단 메뉴"></nav>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<aside class="drawer" id="drawer" aria-hidden="true" role="dialog" aria-modal="true" inert>
+  <header class="drawer-head">
+    <div>
+      <p class="drawer-kicker" id="drawerKicker"></p>
+      <h2 id="drawerTitle"></h2>
+    </div>
+    <button class="icon-btn" id="drawerClose" aria-label="닫기">✕</button>
+  </header>
+  <div class="drawer-body" id="drawerBody"></div>
+  <footer class="drawer-foot" id="drawerFoot"></footer>
+</aside>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<div class="palette" id="palette" hidden>
+  <div class="palette-panel">
+    <div class="palette-input">
+      <svg viewBox="0 0 20 20" class="ico"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input id="paletteInput" type="text" placeholder="메뉴, 예약자, 캠퍼를 검색하세요" autocomplete="off" />
+      <kbd>ESC</kbd>
+    </div>
+    <div class="palette-list" id="paletteList"></div>
+    <div class="palette-foot"><span>↑↓ 이동</span><span>↵ 열기</span><span>/ 언제든 검색</span></div>
+  </div>
+</div>
+
+<div class="sheet" id="moreSheet" hidden>
+  <div class="sheet-panel">
+    <div class="sheet-grip"></div>
+    <h3>전체 메뉴</h3>
+    <div class="sheet-grid" id="moreGrid"></div>
+  </div>
+</div>
+
+<script src="assets/js/data.js?v=21"></script>
+<script src="assets/js/app.js?v=21"></script>
+<script src="assets/js/views1.js?v=21"></script>
+<script src="assets/js/views2.js?v=21"></script>
+</body>
+</html>
