@@ -12,8 +12,8 @@ window.TQ = (function () {
   const dShort = (d) => (d || '').slice(5).replace('-', '.');
   const dFull = (d) => (d || '').replace(/-/g, '.');
 
-  /* ---------------- nav ---------------- */
-  const NAV = [
+  /* ---------------- nav (기본값) ---------------- */
+  const DEFAULT_NAV = [
     {
       id: 'home', name: '오늘', icon: 'home', tabs: []
     },
@@ -68,6 +68,70 @@ window.TQ = (function () {
   };
   const icon = (n, cls) => '<svg viewBox="0 0 24 24" class="' + (cls || 'si') + '" aria-hidden="true">' + (ICONS[n] || '') + '</svg>';
 
+  /* ---------------- 사이드바 메뉴 커스텀 --------------
+     기본 메뉴(DEFAULT_NAV)는 그대로 두고, 사용자가 바꾼 값만 이 브라우저(localStorage)에 저장한다.
+     저장 항목: 대분류·탭의 순서, 이름, 노출 여부, 삭제(목록에서 빠짐) */
+  const MENU_KEY = 'tq_menu_v1';
+  const str = (v, dflt) => (typeof v === 'string' && v.trim() ? v.trim() : dflt);
+  const cloneCat = (n) => ({ id: n.id, name: n.name, icon: n.icon, hidden: false, tabs: (n.tabs || []).map((t) => ({ id: t.id, name: t.name, hidden: false })) });
+  let menu = null;
+  let menuSavedAt = 0;
+
+  function defaultMenu() { return DEFAULT_NAV.map(cloneCat); }
+
+  /* 저장값을 현재 기본 메뉴와 맞춘다. 기본 메뉴에 새로 생긴 항목은 뒤에 붙이고,
+     사용자가 지운 항목은 known 목록에 남아 있어 되살아나지 않는다. */
+  function normalizeMenu(raw) {
+    const src = raw && Array.isArray(raw.cats) ? raw : null;
+    const known = src && Array.isArray(src.known) ? src.known : null;
+    const knownTabs = (src && src.knownTabs) || null;
+    const out = [];
+    if (src) {
+      src.cats.forEach((c) => {
+        const def = DEFAULT_NAV.find((d) => d.id === (c && c.id));
+        if (!def || out.some((x) => x.id === def.id)) return;
+        const tabs = [];
+        (Array.isArray(c.tabs) ? c.tabs : []).forEach((t) => {
+          const dt = def.tabs.find((d) => d.id === (t && t.id));
+          if (!dt || tabs.some((x) => x.id === dt.id)) return;
+          tabs.push({ id: dt.id, name: str(t.name, dt.name), hidden: !!t.hidden });
+        });
+        def.tabs.forEach((dt) => {
+          const kt = knownTabs && knownTabs[def.id];
+          const wasDeleted = kt && kt.indexOf(dt.id) > -1 && !tabs.some((x) => x.id === dt.id);
+          if (!wasDeleted) tabs.push({ id: dt.id, name: dt.name, hidden: false });
+        });
+        out.push({ id: def.id, name: str(c.name, def.name), icon: def.icon, hidden: !!c.hidden, tabs });
+      });
+    }
+    DEFAULT_NAV.forEach((d) => {
+      if (out.some((x) => x.id === d.id)) return;
+      if (src && known && known.indexOf(d.id) > -1) return; /* 사용자가 지운 메뉴 */
+      out.push(cloneCat(d));
+    });
+    return out.length ? out : defaultMenu();
+  }
+
+  function loadMenu() {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(MENU_KEY) || 'null'); } catch (e) { raw = null; }
+    menu = normalizeMenu(raw);
+  }
+  function saveMenu() {
+    const known = DEFAULT_NAV.map((d) => d.id);
+    const knownTabs = {};
+    DEFAULT_NAV.forEach((d) => { knownTabs[d.id] = d.tabs.map((t) => t.id); });
+    try {
+      localStorage.setItem(MENU_KEY, JSON.stringify({ v: 1, known, knownTabs, cats: menu, savedAt: Date.now() }));
+      menuSavedAt = Date.now();
+    } catch (e) { }
+  }
+  const catOf = (id) => menu.find((c) => c.id === id) || null;
+  const visCats = () => menu.filter((c) => !c.hidden);
+  const visTabs = (c) => (c ? c.tabs.filter((t) => !t.hidden) : []);
+  const firstTab = (c) => { const t = visTabs(c)[0] || c.tabs[0]; return t ? t.id : ''; };
+  function catHash(c) { const t = firstTab(c); return '#/' + c.id + (t ? '/' + t : ''); }
+
   /* ---------------- state ---------------- */
   const store = {
     route: 'home',
@@ -83,6 +147,7 @@ window.TQ = (function () {
     qSeg: '전체',
     facilitySeg: '상품',
     campName: '자라섬캠핑장',
+    menuEpoch: 0,
     font: false,
     guide: false,
     calendar: '2026-12',
@@ -262,27 +327,34 @@ window.TQ = (function () {
   }
 
   /* ---------------- router ---------------- */
-  function navOf(cat) { return NAV.find((n) => n.id === cat) || NAV[0]; }
+  function navOf(cat) { return catOf(cat) || visCats()[0] || menu[0] || DEFAULT_NAV[0]; }
   function currentKey() {
     const h = location.hash.replace(/^#\/?/, '');
     const parts = h.split('/');
     let cat = parts[0] || 'home';
-    if (!NAV.some((n) => n.id === cat)) cat = 'home';
+    if (!catOf(cat)) cat = (visCats()[0] || menu[0] || { id: 'home' }).id;
     const n = navOf(cat);
     let tab = parts[1] || (n.tabs[0] ? n.tabs[0].id : '');
-    if (n.tabs.length && !n.tabs.some((t) => t.id === tab)) tab = n.tabs[0].id;
+    if (n.tabs.length && !n.tabs.some((t) => t.id === tab)) tab = (visTabs(n)[0] || n.tabs[0]).id;
     return { cat: cat, tab: tab, id: n.tabs.length ? cat + '/' + tab : cat };
   }
   function go(hash) { location.hash = hash; }
 
   function renderSidebar(cur) {
     const host = $('#sideNav');
-    host.innerHTML = NAV.map((n) => {
+    if (!host) return;
+    const cats = visCats();
+    if (!cats.length) {
+      host.innerHTML = '<button class="side-item" data-act="menu-edit">' + icon('more') + '<span>메뉴를 골라 주세요</span></button>';
+      return;
+    }
+    host.innerHTML = cats.map((n) => {
       const active = n.id === cur.cat;
-      let html = '<button class="side-item ' + (active ? 'active' : '') + '" data-go="#/' + n.id + '">' + icon(n.icon) + '<span>' + n.name + '</span></button>';
-      if (active && n.tabs.length) {
-        html += '<div class="side-sub">' + n.tabs.map((t) =>
-          '<a href="#/' + n.id + '/' + t.id + '" class="' + (t.id === cur.tab ? 'active' : '') + '">' + t.name + '</a>').join('') + '</div>';
+      const tabs = visTabs(n);
+      let html = '<button class="side-item side-item-tip ' + (active ? 'active' : '') + '" data-go="#/' + n.id + '" title="' + esc(n.name) + '">' + icon(n.icon) + '<span>' + esc(n.name) + '</span></button>';
+      if (active && tabs.length) {
+        html += '<div class="side-sub">' + tabs.map((t) =>
+          '<a href="#/' + n.id + '/' + t.id + '" class="' + (t.id === cur.tab ? 'active' : '') + '">' + esc(t.name) + '</a>').join('') + '</div>';
       }
       return html;
     }).join('');
@@ -291,39 +363,58 @@ window.TQ = (function () {
   }
 
   function renderBottom(cur) {
-    const items = [
-      { id: 'home', name: '홈', icon: 'home', hash: '#/home' },
-      { id: 'res', name: '예약', icon: 'calendar', hash: '#/res/calendar' },
-      { id: 'sales', name: '정산', icon: 'chart', hash: '#/sales/settle' },
-      { id: 'camp', name: '운영', icon: 'tent', hash: '#/camp/info' },
-      { id: 'more', name: '전체', icon: 'more', hash: '' }
-    ];
-    $('#bottomnav').innerHTML = items.map((it) => {
+    const cats = visCats().slice(0, 4);
+    const items = cats.map((c) => ({ id: c.id, name: (c.id === 'home' && c.name === '오늘') ? '홈' : c.name, icon: c.icon, hash: catHash(c) }));
+    if (!items.length) items.push({ id: 'home', name: '홈', icon: 'home', hash: '#/home' });
+    items.push({ id: 'more', name: '전체', icon: 'more', hash: '' });
+    const bn = $('#bottomnav');
+    if (!bn) return;
+    bn.innerHTML = items.map((it) => {
       const active = it.id === cur.cat;
       return '<button class="bn-item ' + (active ? 'active' : '') + '" data-go="' + (it.hash || '#more') + '" style="position:relative">' +
-        '<span class="bn-dot"></span>' + icon(it.icon, 'bn-ico') + '<span>' + it.name + '</span></button>';
+        '<span class="bn-dot"></span>' + icon(it.icon, 'bn-ico') + '<span class="bn-name">' + esc(it.name) + '</span></button>';
     }).join('');
+  }
+
+  function renderCrumb(cur) {
+    const n = navOf(cur.cat);
+    const t = n.tabs.find((x) => x.id === cur.tab);
+    const crumb = $('#crumb');
+    if (!crumb) return;
+    crumb.innerHTML = '<span>홈</span><span>/</span><b>' + esc(n.name) + '</b>' +
+      (t ? '<span>/</span><span>' + esc(t.name) + '</span>' : '');
+  }
+
+  function renderTabs(cur) {
+    const n = navOf(cur.cat);
+    const tabsHost = $('#tabsHost');
+    if (tabsHost) tabsHost.remove();
+    const tabs = visTabs(n);
+    if (!tabs.length) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'tabsHost';
+    wrap.innerHTML = '<div class="tabs" role="tablist">' + tabs.map((t) =>
+      '<button class="tab ' + (t.id === cur.tab ? 'active' : '') + '" role="tab" data-go="#/' + n.id + '/' + t.id + '">' + esc(t.name) + '</button>').join('') + '</div>';
+    const view = $('#view');
+    if (view && view.parentNode) view.parentNode.insertBefore(wrap, view);
+  }
+
+  /* 메뉴 편집 중에는 화면(본문)을 다시 그리지 않고 메뉴가 보이는 부분만 갱신한다. */
+  function refreshChrome() {
+    const cur = currentKey();
+    renderSidebar(cur);
+    renderBottom(cur);
+    renderCrumb(cur);
+    renderTabs(cur);
   }
 
   function renderHead(def, cur) {
     const n = navOf(cur.cat);
-    const crumb = $('#crumb');
-    crumb.innerHTML = '<span>홈</span><span>/</span><b>' + n.name + '</b>' +
-      (n.tabs.length ? '<span>/</span><span>' + (n.tabs.find((t) => t.id === cur.tab) || {}).name + '</span>' : '');
+    renderCrumb(cur);
     $('#pageHead').innerHTML = '<div><h1>' + (def.title || n.name) + '</h1>' +
       (def.sub ? '<p class="sub">' + def.sub + '</p>' : '') + '</div>' +
       '<div class="head-actions">' + (def.actions || '') + '</div>';
-
-    const tabsHost = $('#tabsHost');
-    if (tabsHost) tabsHost.remove();
-    if (n.tabs.length) {
-      const wrap = document.createElement('div');
-      wrap.id = 'tabsHost';
-      wrap.innerHTML = '<div class="tabs" role="tablist">' + n.tabs.map((t) =>
-        '<button class="tab ' + (t.id === cur.tab ? 'active' : '') + '" role="tab" data-go="#/' + n.id + '/' + t.id + '">' + t.name + '</button>').join('') + '</div>';
-      const view = $('#view');
-      view.parentNode.insertBefore(wrap, view);
-    }
+    renderTabs(cur);
 
     const tip = $('#guideTip');
     if (store.guide && def.tip) {
@@ -366,9 +457,10 @@ window.TQ = (function () {
   function buildPalette(q) {
     q = (q || '').trim().toLowerCase();
     const menus = [];
-    NAV.forEach((n) => {
-      if (!n.tabs.length) menus.push({ icon: n.icon, title: n.name, sub: '메뉴', hash: '#/' + n.id });
-      n.tabs.forEach((t) => menus.push({ icon: n.icon, title: n.name + ' · ' + t.name, sub: '메뉴', hash: '#/' + n.id + '/' + t.id }));
+    visCats().forEach((n) => {
+      const tabs = visTabs(n);
+      if (!tabs.length) menus.push({ icon: n.icon, title: n.name, sub: '메뉴', hash: '#/' + n.id });
+      tabs.forEach((t) => menus.push({ icon: n.icon, title: n.name + ' · ' + t.name, sub: '메뉴', hash: '#/' + n.id + '/' + t.id }));
     });
     const res = DB.reservations.filter((r) => r.name.indexOf(q) > -1 || r.no.toLowerCase().indexOf(q) > -1 || r.phone.indexOf(q) > -1)
       .slice(0, 6).map((r) => ({ icon: 'calendar', title: r.name + ' · ' + r.siteName, sub: '예약 ' + r.no + ' · ' + dShort(r.checkin), act: 'open-res', arg: r.id }));
@@ -444,6 +536,8 @@ window.TQ = (function () {
     });
     $('#campSwitch').addEventListener('click', TQ.openCampSwitch);
     $('#userBtn').addEventListener('click', TQ.openUserMenu);
+    const meBtn = $('#menuEditBtn');
+    if (meBtn) meBtn.addEventListener('click', openMenuEditor);
     $('#logoutBtn').addEventListener('click', () => toast('데모 화면에서는 로그아웃되지 않습니다.', 'warn'));
 
     $('#palette').addEventListener('click', (e) => { if (e.target.id === 'palette') closePalette(); });
@@ -467,6 +561,7 @@ window.TQ = (function () {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
       if (e.key === 'Escape') {
         if (!$('#palette').hidden) closePalette();
+        else if (meEl) closeMenuEditor();
         else if (drawerOpen) closeDrawer();
         else if (!$('#moreSheet').hidden) closeMore();
       }
@@ -478,19 +573,344 @@ window.TQ = (function () {
   function openMore() {
     const host = $('#moreGrid');
     const items = [];
-    NAV.forEach((n) => {
-      if (!n.tabs.length) items.push({ name: n.name, hash: '#/' + n.id, icon: n.icon });
-      n.tabs.forEach((t) => items.push({ name: n.name + '·' + t.name, hash: '#/' + n.id + '/' + t.id, icon: n.icon }));
+    visCats().forEach((n) => {
+      const tabs = visTabs(n);
+      if (!tabs.length) items.push({ name: n.name, hash: '#/' + n.id, icon: n.icon });
+      tabs.forEach((t) => items.push({ name: n.name + '·' + t.name, hash: '#/' + n.id + '/' + t.id, icon: n.icon }));
     });
     items.push({ name: '사용 가이드', hash: '#/guide', icon: 'book' });
     host.innerHTML = items.map((i) =>
-      '<button class="sheet-item" data-go="' + i.hash + '">' + icon(i.icon, 'si') + '<span>' + esc(i.name) + '</span></button>').join('');
+      '<button class="sheet-item" data-go="' + i.hash + '">' + icon(i.icon, 'si') + '<span>' + esc(i.name) + '</span></button>').join('') +
+      '<button class="sheet-item sheet-item-edit" data-act="menu-edit">' + icon('more', 'si') + '<span>메뉴 편집</span></button>';
     $('#moreSheet').hidden = false;
   }
   function closeMore() { $('#moreSheet').hidden = true; }
 
+  /* ---------------- 메뉴 편집 화면 ---------------- */
+  let meEl = null;
+  let meArmReset = false;
+  let mePendingDel = '';
+  let meDrag = '';
+
+  function openMenuEditor() {
+    if (meEl) return;
+    if (!$('#moreSheet').hidden) closeMore();
+    meEl = document.createElement('div');
+    meEl.className = 'me';
+    meEl.id = 'menuEditor';
+    meEl.innerHTML =
+      '<div class="me-panel" role="dialog" aria-modal="true" aria-label="사이드바 메뉴 편집">' +
+        '<header class="me-head">' +
+          '<div class="me-head-txt">' +
+            '<p class="me-kicker">사이드바 메뉴</p>' +
+            '<h2>메뉴 편집</h2>' +
+            '<p class="me-desc">순서 바꾸기 · 이름 고치기 · 숨기기 · 삭제 — 바꾸는 즉시 왼쪽 메뉴와 휴대폰 메뉴에 반영되고 이 브라우저에 자동 저장됩니다.</p>' +
+          '</div>' +
+          '<button class="icon-btn me-close" data-me-close aria-label="닫기">✕</button>' +
+        '</header>' +
+        '<div class="me-bar">' +
+          '<div class="me-sum" id="meSum"></div>' +
+          '<div class="me-reset-wrap" id="meResetWrap"></div>' +
+        '</div>' +
+        '<div class="me-body" id="meBody"></div>' +
+        '<footer class="me-foot">' +
+          '<span class="me-saved" id="meSaved">✓ 바꾸는 즉시 저장됩니다</span>' +
+          '<button class="btn btn-primary" data-me-close>저장하고 닫기</button>' +
+        '</footer>' +
+      '</div>';
+    document.body.appendChild(meEl);
+    document.body.style.overflow = 'hidden';
+    meEl.addEventListener('click', onMeClick);
+    meEl.addEventListener('input', onMeInput);
+    meEl.addEventListener('change', onMeChange);
+    meEl.addEventListener('dragstart', onMeDragStart);
+    meEl.addEventListener('dragover', onMeDragOver);
+    meEl.addEventListener('drop', onMeDrop);
+    meEl.addEventListener('dragend', onMeDragEnd);
+    paintMenuEditor();
+  }
+
+  function closeMenuEditor() {
+    if (!meEl) return;
+    meEl.remove();
+    meEl = null;
+    meArmReset = false;
+    mePendingDel = '';
+    document.body.style.overflow = '';
+    refreshChrome();
+  }
+
+  function paintMenuEditor() {
+    if (!meEl) return;
+    const body = $('#meBody', meEl);
+    if (body) body.innerHTML = menu.map((c, i) => meCatHtml(c, i)).join('');
+    const hiddenCount = menu.reduce((a, c) => a + (c.hidden ? 1 : 0) + c.tabs.filter((t) => t.hidden).length, 0);
+    const deletedCount = (DEFAULT_NAV.length - menu.length) +
+      DEFAULT_NAV.reduce((a, d) => {
+        const c = catOf(d.id);
+        const kept = c ? c.tabs.length : 0;
+        return a + (c ? Math.max(0, d.tabs.length - kept) : 0);
+      }, 0);
+    const sum = $('#meSum', meEl);
+    if (sum) sum.innerHTML = '<b>' + visCats().length + '</b>개 메뉴 노출 중' +
+      (hiddenCount ? '<span class="me-sum-dot">·</span>비노출 ' + hiddenCount + '개' : '') +
+      (deletedCount ? '<span class="me-sum-dot">·</span>삭제 ' + deletedCount + '개' : '');
+    const rw = $('#meResetWrap', meEl);
+    if (rw) {
+      rw.innerHTML = meArmReset
+        ? '<span class="me-reset-q">정말 기본 메뉴로 되돌릴까요?</span><button class="btn btn-danger btn-sm" data-me-reset-ok>되돌리기</button><button class="btn btn-ghost btn-sm" data-me-reset-cancel>취소</button>'
+        : '<button class="btn btn-ghost btn-sm" data-me-reset>↺ 기본 메뉴로 초기화</button>';
+    }
+    const saved = $('#meSaved', meEl);
+    if (saved) saved.textContent = menuSavedAt ? '✓ 저장됨 · ' + new Date(menuSavedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '✓ 바꾸는 즉시 저장됩니다';
+  }
+
+  function meCatHtml(c, i) {
+    const key = 'cat:' + c.id;
+    return '<section class="me-cat ' + (c.hidden ? 'is-off' : '') + '" data-cat="' + c.id + '">' +
+      '<div class="me-row">' +
+        '<span class="me-grip" draggable="true" data-me-grip="' + c.id + '" title="끌어서 순서 바꾸기" aria-hidden="true">⠿</span>' +
+        '<span class="me-ico">' + icon(c.icon) + '</span>' +
+        '<input class="me-name" type="text" maxlength="20" value="' + esc(c.name) + '" data-me-name="' + c.id + '" aria-label="' + esc(c.name) + ' 메뉴 이름">' +
+        '<label class="switch sm me-switch" title="사이드바에 보이기"><input type="checkbox" data-me-show="' + c.id + '" ' + (c.hidden ? '' : 'checked') + '><span class="track"></span><span class="me-state">' + (c.hidden ? '비노출' : '노출') + '</span></label>' +
+        '<div class="me-tools">' +
+          '<button class="me-btn" data-me-up="' + c.id + '" aria-label="' + esc(c.name) + ' 위로 이동" title="위로" ' + (i === 0 ? 'disabled' : '') + '>↑</button>' +
+          '<button class="me-btn" data-me-down="' + c.id + '" aria-label="' + esc(c.name) + ' 아래로 이동" title="아래로" ' + (i === menu.length - 1 ? 'disabled' : '') + '>↓</button>' +
+          '<button class="me-btn me-del" data-me-del="' + key + '" aria-label="' + esc(c.name) + ' 삭제" title="삭제">삭제</button>' +
+        '</div>' +
+      '</div>' +
+      (mePendingDel === key ? meConfirmHtml(key, c.name) : '') +
+      (c.tabs.length ? '<div class="me-subs">' + c.tabs.map((t, j) => meTabHtml(c, t, j)).join('') + '</div>' : '') +
+      (c.tabs.length ? '' : '<div class="me-empty-sub">하위 탭이 모두 삭제되었습니다. 초기화하면 되돌아옵니다.</div>') +
+    '</section>';
+  }
+
+  function meTabHtml(c, t, j) {
+    const key = 'tab:' + c.id + '/' + t.id;
+    return '<div class="me-tab ' + (t.hidden ? 'is-off' : '') + '" data-tab="' + c.id + '/' + t.id + '">' +
+      '<span class="me-dash" aria-hidden="true">└</span>' +
+      '<input class="me-name me-name-sub" type="text" maxlength="20" value="' + esc(t.name) + '" data-me-tab-name="' + c.id + '/' + t.id + '" aria-label="' + esc(t.name) + ' 탭 이름">' +
+      '<label class="switch sm me-switch" title="탭 보이기"><input type="checkbox" data-me-tab-show="' + c.id + '/' + t.id + '" ' + (t.hidden ? '' : 'checked') + '><span class="track"></span><span class="me-state">' + (t.hidden ? '비노출' : '노출') + '</span></label>' +
+      '<div class="me-tools">' +
+        '<button class="me-btn" data-me-tab-up="' + c.id + '/' + t.id + '" aria-label="' + esc(t.name) + ' 위로 이동" title="위로" ' + (j === 0 ? 'disabled' : '') + '>↑</button>' +
+        '<button class="me-btn" data-me-tab-down="' + c.id + '/' + t.id + '" aria-label="' + esc(t.name) + ' 아래로 이동" title="아래로" ' + (j === c.tabs.length - 1 ? 'disabled' : '') + '>↓</button>' +
+        '<button class="me-btn me-del" data-me-del="' + key + '" aria-label="' + esc(t.name) + ' 삭제" title="삭제">삭제</button>' +
+      '</div>' +
+      (mePendingDel === key ? meConfirmHtml(key, t.name) : '') +
+    '</div>';
+  }
+
+  function meConfirmHtml(key, name) {
+    return '<div class="me-confirm"><span class="me-confirm-t">“' + esc(name) + '”을(를) 목록에서 지울까요?</span>' +
+      '<button class="btn btn-danger btn-sm" data-me-del-ok="' + key + '">지우기</button>' +
+      '<button class="btn btn-ghost btn-sm" data-me-del-cancel="1">취소</button></div>';
+  }
+
+  /* --- 조작 --- */
+  function moveCat(id, dir) {
+    const i = menu.findIndex((c) => c.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= menu.length) return;
+    const moved = menu.splice(i, 1)[0];
+    menu.splice(j, 0, moved);
+    afterMenuChange();
+  }
+  function moveTab(catId, tabId, dir) {
+    const c = catOf(catId);
+    if (!c) return;
+    const i = c.tabs.findIndex((t) => t.id === tabId);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= c.tabs.length) return;
+    const moved = c.tabs.splice(i, 1)[0];
+    c.tabs.splice(j, 0, moved);
+    afterMenuChange();
+  }
+  function toggleCat(id) {
+    const c = catOf(id);
+    if (!c) return;
+    if (!c.hidden && visCats().length <= 1) {
+      toast('메뉴가 하나도 안 보이면 화면을 쓸 수 없어요. 다른 메뉴를 먼저 켜 주세요.', 'warn');
+      paintMenuEditor();
+      return;
+    }
+    c.hidden = !c.hidden;
+    afterMenuChange();
+    toast('“' + c.name + '” 메뉴를 ' + (c.hidden ? '사이드바에서 숨겼습니다.' : '사이드바에 다시 보입니다.'));
+  }
+  function toggleTab(catId, tabId) {
+    const c = catOf(catId);
+    if (!c) return;
+    const t = c.tabs.find((x) => x.id === tabId);
+    if (!t) return;
+    if (!t.hidden && visTabs(c).length <= 1) {
+      toast('탭이 하나도 안 보이면 그 메뉴에 들어갈 수 없어요.', 'warn');
+      paintMenuEditor();
+      return;
+    }
+    t.hidden = !t.hidden;
+    afterMenuChange();
+    toast('“' + c.name + ' · ' + t.name + '” 탭을 ' + (t.hidden ? '숨겼습니다.' : '다시 보입니다.'));
+  }
+  function deleteItem(key) {
+    if (key.indexOf('cat:') === 0) {
+      const id = key.slice(4);
+      const c = catOf(id);
+      if (!c) return;
+      if (menu.length <= 1) {
+        toast('메뉴는 최소 하나는 남겨야 해요.', 'warn');
+        return;
+      }
+      menu = menu.filter((x) => x.id !== id);
+      mePendingDel = '';
+      afterMenuChange();
+      toast('“' + c.name + '” 메뉴를 지웠습니다. 기본 메뉴로 초기화하면 되돌아옵니다.');
+      return;
+    }
+    const parts = key.slice(4).split('/');
+    const c = catOf(parts[0]);
+    if (!c) return;
+    if (c.tabs.length <= 1) {
+      toast('탭이 하나도 없으면 그 메뉴에 들어갈 수 없어요.', 'warn');
+      return;
+    }
+    const t = c.tabs.find((x) => x.id === parts[1]);
+    c.tabs = c.tabs.filter((x) => x.id !== parts[1]);
+    mePendingDel = '';
+    afterMenuChange();
+    if (t) toast('“' + t.name + '” 탭을 지웠습니다.');
+  }
+  function resetMenu() {
+    menu = defaultMenu();
+    meArmReset = false;
+    mePendingDel = '';
+    saveMenu();
+    const cur = currentKey();
+    const c = catOf(cur.cat);
+    if (!c) { const first = visCats()[0]; if (first) location.hash = catHash(first); }
+    refreshChrome();
+    paintMenuEditor();
+    toast('기본 메뉴로 되돌렸습니다.');
+  }
+  function afterMenuChange() {
+    saveMenu();
+    meArmReset = false;
+    const cur = currentKey();
+    const c = catOf(cur.cat);
+    if (!c || c.hidden) {
+      const first = visCats()[0];
+      if (first) { const h = catHash(first); if (h !== location.hash) location.hash = h; }
+      refreshChrome();
+    } else {
+      const t = c.tabs.find((x) => x.id === cur.tab);
+      if (!t || t.hidden) {
+        const ft = visTabs(c)[0];
+        if (ft) { const h = '#/' + c.id + '/' + ft.id; if (h !== location.hash) location.hash = h; }
+      }
+      refreshChrome();
+    }
+    paintMenuEditor();
+  }
+
+  /* --- 이벤트 --- */
+  function onMeClick(e) {
+    const t = e.target;
+    if (t.closest('[data-me-close]')) return closeMenuEditor();
+    if (t.closest('[data-me-reset]')) { meArmReset = true; paintMenuEditor(); return; }
+    if (t.closest('[data-me-reset-cancel]')) { meArmReset = false; paintMenuEditor(); return; }
+    if (t.closest('[data-me-reset-ok]')) return resetMenu();
+    if (t.closest('[data-me-del-cancel]')) { mePendingDel = ''; paintMenuEditor(); return; }
+    const delOk = t.closest('[data-me-del-ok]');
+    if (delOk) return deleteItem(delOk.getAttribute('data-me-del-ok'));
+    const del = t.closest('[data-me-del]');
+    if (del) { mePendingDel = del.getAttribute('data-me-del'); meArmReset = false; paintMenuEditor(); return; }
+    const up = t.closest('[data-me-up]'); if (up) return moveCat(up.getAttribute('data-me-up'), -1);
+    const dn = t.closest('[data-me-down]'); if (dn) return moveCat(dn.getAttribute('data-me-down'), 1);
+    const tu = t.closest('[data-me-tab-up]'); if (tu) { const p = tu.getAttribute('data-me-tab-up').split('/'); return moveTab(p[0], p[1], -1); }
+    const td = t.closest('[data-me-tab-down]'); if (td) { const p = td.getAttribute('data-me-tab-down').split('/'); return moveTab(p[0], p[1], 1); }
+  }
+  function onMeInput(e) {
+    const el = e.target;
+    if (el.getAttribute('data-me-name')) {
+      const c = catOf(el.getAttribute('data-me-name'));
+      if (!c) return;
+      c.name = el.value.slice(0, 20);
+      saveMenu();
+      refreshChrome();
+      return;
+    }
+    const tk = el.getAttribute('data-me-tab-name');
+    if (tk) {
+      const p = tk.split('/');
+      const c = catOf(p[0]);
+      const tb = c && c.tabs.find((x) => x.id === p[1]);
+      if (!tb) return;
+      tb.name = el.value.slice(0, 20);
+      saveMenu();
+      refreshChrome();
+    }
+  }
+  function onMeChange(e) {
+    const el = e.target;
+    const show = el.getAttribute('data-me-show');
+    if (show) return toggleCat(show);
+    const showTab = el.getAttribute('data-me-tab-show');
+    if (showTab) { const p = showTab.split('/'); return toggleTab(p[0], p[1]); }
+    /* 이름을 비우고 나가면 기본 이름으로 되돌린다 */
+    if (el.getAttribute && el.getAttribute('data-me-name')) {
+      if (!el.value.trim()) {
+        const c = catOf(el.getAttribute('data-me-name'));
+        const d = DEFAULT_NAV.find((x) => c && x.id === c.id);
+        if (c && d) { c.name = d.name; saveMenu(); paintMenuEditor(); refreshChrome(); toast('이름이 비어 있어 기본 이름으로 되돌렸습니다.', 'warn'); }
+      }
+      return;
+    }
+    const tk = el.getAttribute && el.getAttribute('data-me-tab-name');
+    if (tk && !el.value.trim()) {
+      const p = tk.split('/');
+      const c = catOf(p[0]);
+      const d = DEFAULT_NAV.find((x) => c && x.id === c.id);
+      const dt = d && d.tabs.find((x) => x.id === p[1]);
+      const tb = c && c.tabs.find((x) => x.id === p[1]);
+      if (tb && dt) { tb.name = dt.name; saveMenu(); paintMenuEditor(); refreshChrome(); toast('이름이 비어 있어 기본 이름으로 되돌렸습니다.', 'warn'); }
+    }
+  }
+  function onMeDragStart(e) {
+    const g = e.target.closest('[data-me-grip]');
+    if (!g) { e.preventDefault(); return; }
+    meDrag = g.getAttribute('data-me-grip');
+    try { e.dataTransfer.setData('text/plain', meDrag); e.dataTransfer.effectAllowed = 'move'; } catch (er) { }
+    const cat = g.closest('.me-cat');
+    if (cat) cat.classList.add('dragging');
+  }
+  function onMeDragOver(e) {
+    if (!meDrag) return;
+    const cat = e.target.closest('.me-cat');
+    if (!cat || cat.getAttribute('data-cat') === meDrag) return;
+    e.preventDefault();
+    $$('.me-cat.drag-over', meEl).forEach((x) => x.classList.remove('drag-over'));
+    cat.classList.add('drag-over');
+  }
+  function onMeDrop(e) {
+    const cat = e.target.closest('.me-cat');
+    if (!meDrag || !cat) return;
+    e.preventDefault();
+    const from = menu.findIndex((c) => c.id === meDrag);
+    const to = menu.findIndex((c) => c.id === cat.getAttribute('data-cat'));
+    if (from > -1 && to > -1 && from !== to) {
+      const moved = menu.splice(from, 1)[0];
+      menu.splice(to, 0, moved);
+    }
+    meDrag = '';
+    afterMenuChange();
+  }
+  function onMeDragEnd() {
+    meDrag = '';
+    if (meEl) $$('.me-cat.dragging, .me-cat.drag-over', meEl).forEach((x) => x.classList.remove('dragging', 'drag-over'));
+  }
+
   /* ---------------- boot ---------------- */
   function boot() {
+    loadMenu();
     document.documentElement.setAttribute('data-font', store.font ? 'large' : 'normal');
     document.documentElement.setAttribute('data-guide', store.guide ? 'on' : 'off');
     $('#fontBtn').setAttribute('aria-pressed', String(store.font));
@@ -506,8 +926,11 @@ window.TQ = (function () {
   }
 
   const TQ = {
-    DB, state: store, NAV, $, $$, esc, num, wonS, dShort, dFull, badge, statusBadge, kpi, emptyBox, listRow, summaryHead,
+    DB, state: store, $, $$, esc, num, wonS, dShort, dFull, badge, statusBadge, kpi, emptyBox, listRow, summaryHead,
     chartMarkup, mountChart, countUp, openDrawer, closeDrawer, toast, go, render, openPalette,
+    openMenuEditor, closeMenuEditor, defaultMenu,
+    get NAV() { return menu; },
+    get menu() { return menu; },
     actions: {}, views: {},
     register(id, def) { this.views[id] = def; },
     icon

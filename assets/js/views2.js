@@ -404,8 +404,9 @@
         </section>
 
         <section class="span-12 card">
-          <div class="card-head"><h2>숨은 메뉴 (SNB)</h2><span class="spacer"></span><span class="tiny muted">사이드바에 없지만 쓰는 기능</span></div>
+          <div class="card-head"><h2>숨은 메뉴 (SNB)</h2><span class="spacer"></span><button class="btn btn-soft btn-sm" data-act="menu-edit">사이드바 메뉴 편집</button></div>
           <div class="chips">${DB.snb.map((s) => '<button class="chip" data-act="snb-open" data-name="' + esc(s.name) + '">' + esc(s.name) + '</button>').join('')}</div>
+          <div class="hint-line" style="margin-top:10px">왼쪽 사이드바와 휴대폰 메뉴의 순서·이름·노출 여부를 여기서 바꿀 수 있습니다.</div>
         </section>
       </div>`;
     },
@@ -414,6 +415,7 @@
   T.actions['holiday-add'] = () => T.openDrawer({ kicker: '휴일', title: '휴일 등록', body: '<div class="form-grid"><div class="field"><label>날짜</label><input class="input" type="date"></div><div class="field"><label>휴일명</label><input class="input" placeholder="예: 성탄절"></div></div><button class="btn btn-primary btn-block btn-lg" style="margin-top:14px" data-act="save">등록</button>', foot: '<button class="btn btn-ghost" data-act="drawer-close">닫기</button>' });
   T.actions['staff-add'] = () => T.openDrawer({ kicker: '매니저', title: '매니저 등록', body: '<div class="form-grid"><div class="field"><label>이름</label><input class="input"></div><div class="field"><label>휴대폰</label><input class="input"></div><div class="field full"><label>권한</label><div class="chips">' + ['예약', '정산', '캠퍼'].map((p) => '<button class="chip active">' + p + '</button>').join('') + '</div></div></div><button class="btn btn-primary btn-block btn-lg" style="margin-top:14px" data-act="save">등록</button>', foot: '<button class="btn btn-ghost" data-act="drawer-close">닫기</button>' });
   T.actions['snb-open'] = (d) => T.toast('"' + d.name + '" 화면으로 이동합니다. (데모)');
+  T.actions['menu-edit'] = () => { T.closeDrawer(); T.openMenuEditor(); };
 
   /* ============================================================
      ⑰ 외부 채널
@@ -1044,6 +1046,7 @@
         <div class="list">
           <div class="list-row"><div class="lr-main"><div class="lr-title">휴대폰 번호 수정</div><div class="lr-sub">본인인증 후 변경</div></div><button class="btn btn-ghost btn-sm" data-act="save">변경</button></div>
           <div class="list-row"><div class="lr-main"><div class="lr-title">권한 관리</div><div class="lr-sub">매니저 권한 설정</div></div><button class="btn btn-ghost btn-sm" data-go="#/camp/config">열기</button></div>
+          <div class="list-row"><div class="lr-main"><div class="lr-title">사이드바 메뉴 편집</div><div class="lr-sub">순서 변경 · 이름 수정 · 숨기기 · 삭제</div></div><button class="btn btn-ghost btn-sm" data-act="menu-edit">열기</button></div>
           <div class="list-row"><div class="lr-main"><div class="lr-title">예약 화면 보기</div><div class="lr-sub">고객이 보는 화면</div></div><button class="btn btn-ghost btn-sm" data-act="preview">보기</button></div>
           <div class="list-row"><div class="lr-main"><div class="lr-title">원격지원</div><div class="lr-sub">939.co.kr/Habbcom</div></div><button class="btn btn-ghost btn-sm" data-act="remote">연결</button></div>
         </div>`,
